@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Smart Route Finder & Path Optimization</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&family=IBM+Plex+Sans:wght@400;500&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Smart Route Finder & Path Optimization</h1>
+    <p class="sub">Generate a random maze, then let Dijkstra’s algorithm and Floyd-Warshall find the shortest route from the start to the exit. Compare how much work each one does.</p>
+
+    <div class="tabs">
+      <button id="tabM" class="on">Maze solver</button>
+      <button id="tabG">Weighted graph</button>
+    </div>
+
+    <section id="maze">
+      <div class="bar">
+        <label>Maze size <select id="size"><option value="11">11 × 11</option><option value="15" selected>15 × 15</option><option value="21">21 × 21</option><option value="31">31 × 31</option></select></label>
+        <label>Extra loops <input id="loops" type="range" min="0" max="30" value="8"></label>
+        <button id="gen">New random maze</button>
+        <button id="runD" class="go">Run Dijkstra</button>
+        <button id="runF" class="go">Run Floyd-Warshall</button>
+        <button id="cmp">Compare both</button>
+      </div>
+      <div class="grid">
+        <div class="card">
+          <canvas id="cv" width="560" height="560"></canvas>
+          <div class="legend"><span><b style="background:#2fa36b"></b>Start</span><span><b style="background:#d9382c"></b>Exit</span><span><b style="background:var(--visit)"></b>Cells explored</span><span><b style="background:var(--path)"></b>Shortest route</span></div>
+        </div>
+        <div>
+          <div class="card">
+            <h2>Results</h2>
+            <div class="tw"><table id="res"><tr><td>Run an algorithm to see results.</td></tr></table></div>
+            <p class="note">Every open cell is a node and every step between neighbouring cells is an edge of length 1. Dijkstra stops once the exit is reached. Floyd-Warshall computes the distance between all pairs of cells (V³ steps), so it is slower, but it answers every route question after one run.</p>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <h2>Scaling benchmark</h2>
+            <button id="bench">Run on 4 sizes</button>
+            <div class="tw"><table id="benchT" style="margin-top:8px"></table></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="graph" hidden>
+      <div class="bar">
+        <button id="ng">New random graph</button>
+        <label>From <select id="gs"></select></label>
+        <label>To <select id="gt"></select></label>
+        <button id="gr" class="go">Find shortest route</button>
+      </div>
+      <div class="grid">
+        <div class="card"><canvas id="gc" width="560" height="400"></canvas>
+        <p class="note" id="gtxt">Numbers on the edges are distances.</p></div>
+        <div class="card"><h2>Floyd-Warshall distance matrix</h2><div class="tw"><table id="fwT" class="fw"></table></div>
+        <p class="note">Row = from, column = to. Orange marks the chosen pair, green marks the pairs along the route. Dijkstra and Floyd-Warshall must give the same distance.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
