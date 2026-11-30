@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smart Route Finder & Path Optimization</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&family=IBM+Plex+Sans:wght@400;500&display=swap">
+<style>
+:root{--bg:#eef2f0;--panel:#fff;--ink:#14212e;--mute:#5d6b78;--line:#cfd8d4;--visit:#bfe3dc;--path:#e4572e;--accent:#0f7b6c;--wall:#14212e;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1a22;--panel:#16252f;--ink:#e6eeea;--mute:#93a4ae;--line:#2a3d49;--visit:#1f5a55;--path:#ff7a4d;--accent:#38c2ad;--wall:#050b10;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1a22;--panel:#16252f;--ink:#e6eeea;--mute:#93a4ae;--line:#2a3d49;--visit:#1f5a55;--path:#ff7a4d;--accent:#38c2ad;--wall:#050b10;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 40px}
+h1{font:800 clamp(26px,5vw,40px)/1.05 "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 6px;letter-spacing:-.02em}
+.sub{color:var(--mute);margin:0 0 18px;max-width:60ch}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+button,select{font:500 14px "IBM Plex Sans",system-ui,sans-serif;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 14px;border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.go{background:var(--accent);color:#fff;border-color:var(--accent)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.bar label{color:var(--mute);font-size:13px;display:flex;gap:6px;align-items:center}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+canvas{width:100%;height:auto;display:block;border-radius:6px}
+h2{font:600 17px "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 8px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:500}
+.fw td,.fw th{text-align:center;padding:4px 6px}
+.fw td.p{background:var(--visit);font-weight:600}
+.fw td.t{background:var(--path);color:#fff;font-weight:600}
+.bw{height:8px;background:var(--line);border-radius:4px;min-width:80px}
+.bw i{display:block;height:100%;border-radius:4px}
+.note{color:var(--mute);font-size:13px;margin:8px 0 0}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin-top:8px}
+.legend b{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid var(--line)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Smart Route Finder & Path Optimization</h1>
+<p class="sub">Generate a random maze, then let Dijkstra’s algorithm and Floyd-Warshall find the shortest route from the start to the exit. Compare how much work each one does.</p>
+
+<div class="tabs">
+<button id="tabM" class="on">Maze solver</button>
+<button id="tabG">Weighted graph</button>
+</div>
+
+<section id="maze">
+<div class="bar">
+<label>Maze size <select id="size"><option value="11">11 × 11</option><option value="15" selected>15 × 15</option><option value="21">21 × 21</option><option value="31">31 × 31</option></select></label>
+<label>Extra loops <input id="loops" type="range" min="0" max="30" value="8"></label>
+<button id="gen">New random maze</button>
+<button id="runD" class="go">Run Dijkstra</button>
+<button id="runF" class="go">Run Floyd-Warshall</button>
+<button id="cmp">Compare both</button>
+</div>
+<div class="grid">
+<div class="card">
+<canvas id="cv" width="560" height="560"></canvas>
+<div class="legend"><span><b style="background:#2fa36b"></b>Start</span><span><b style="background:#d9382c"></b>Exit</span><span><b style="background:var(--visit)"></b>Cells explored</span><span><b style="background:var(--path)"></b>Shortest route</span></div>
+</div>
+<div>
+<div class="card">
+<h2>Results</h2>
+<div class="tw"><table id="res"><tr><td>Run an algorithm to see results.</td></tr></table></div>
+<p class="note">Every open cell is a node and every step between neighbouring cells is an edge of length 1. Dijkstra stops once the exit is reached. Floyd-Warshall computes the distance between all pairs of cells (V³ steps), so it is slower, but it answers every route question after one run.</p>
+</div>
+<div class="card" style="margin-top:16px">
+<h2>Scaling benchmark</h2>
+<button id="bench">Run on 4 sizes</button>
+<div class="tw"><table id="benchT" style="margin-top:8px"></table></div>
+</div>
+</div>
+</div>
+</section>
+
+<section id="graph" hidden>
+<div class="bar">
+<button id="ng">New random graph</button>
+<label>From <select id="gs"></select></label>
+<label>To <select id="gt"></select></label>
+<button id="gr" class="go">Find shortest route</button>
+</div>
+<div class="grid">
+<div class="card"><canvas id="gc" width="560" height="400"></canvas>
+<p class="note" id="gtxt">Numbers on the edges are distances.</p></div>
+<div class="card"><h2>Floyd-Warshall distance matrix</h2><div class="tw"><table id="fwT" class="fw"></table></div>
+<p class="note">Row = from, column = to. Orange marks the chosen pair, green marks the pairs along the route. Dijkstra and Floyd-Warshall must give the same distance.</p></div>
+</div>
+</section>
+</main>
+
+<script>
+const INF=1e9;
+const $=id=>document.getElementById(id);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* ---------- algorithms (work on an adjacency list: adj[u] = [[v,w],...]) ---------- */
+function push(h,x){h.push(x);let i=h.length-1;while(i>0){const p=(i-1)>>1;if(h[p][0]<=h[i][0])break;[h[p],h[i]]=[h[i],h[p]];i=p;}}
+function pop(h){const top=h[0],last=h.pop();if(h.length){h[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<h.length&&h[l][0]<h[m][0])m=l;if(r<h.length&&h[r][0]<h[m][0])m=r;if(m===i)break;[h[m],h[i]]=[h[i],h[m]];i=m;}}return top;}
+
+function dijkstra(adj,s,t){
+  const t0=performance.now(),V=adj.length,d=new Array(V).fill(INF),prev=new Int32Array(V).fill(-1),done=new Uint8Array(V),order=[],h=[];
+  d[s]=0;push(h,[0,s]);
+  while(h.length){
+    const [du,u]=pop(h);
+    if(done[u])continue;
+    done[u]=1;order.push(u);
+    if(u===t)break;
+    for(const [v,w] of adj[u]) if(du+w<d[v]){d[v]=du+w;prev[v]=u;push(h,[d[v],v]);}
+  }
+  const path=[];
+  if(d[t]<INF)for(let u=t;u!==-1;u=prev[u])path.push(u);
+  return {dist:d[t],path:path.reverse(),order,work:order.length,ms:performance.now()-t0};
+}
+
+function floyd(adj){
+  const t0=performance.now(),V=adj.length,D=new Int32Array(V*V).fill(INF),N=new Int32Array(V*V).fill(-1);
+  for(let i=0;i<V;i++){D[i*V+i]=0;N[i*V+i]=i;for(const [v,w] of adj[i]){D[i*V+v]=w;N[i*V+v]=v;}}
+  for(let k=0;k<V;k++){const kr=k*V;
+    for(let i=0;i<V;i++){const ir=i*V,dik=D[ir+k];if(dik>=INF)continue;
+      for(let j=0;j<V;j++){const nd=dik+D[kr+j];if(nd<D[ir+j]){D[ir+j]=nd;N[ir+j]=N[ir+k];}}}}
+  return {D,N,V,work:V*V*V,ms:performance.now()-t0};
+}
+function fwPath(F,s,t){
+  if(F.D[s*F.V+t]>=INF)return [];
+  const p=[s];while(s!==t){s=F.N[s*F.V+t];p.push(s);}return p;
+}
+
+/* ---------- maze ---------- */
+let M=null,results={},anim=0;
+function makeMaze(n,loopPct){
+  const g=new Uint8Array(n*n).fill(1),stack=[[1,1]];g[n+1]=0;
+  while(stack.length){
+    const [x,y]=stack[stack.length-1],opts=[];
+    for(const [dx,dy] of [[2,0],[-2,0],[0,2],[0,-2]]){const nx=x+dx,ny=y+dy;if(nx>0&&ny>0&&nx<n-1&&ny<n-1&&g[ny*n+nx])opts.push([dx,dy]);}
+    if(!opts.length){stack.pop();continue;}
+    const [dx,dy]=opts[Math.floor(Math.random()*opts.length)];
+    g[(y+dy/2)*n+x+dx/2]=0;g[(y+dy)*n+x+dx]=0;stack.push([x+dx,y+dy]);
+  }
+  // knock out some walls so several routes exist
+  const tries=Math.floor(n*n*loopPct/100);
+  for(let i=0;i<tries;i++){
+    const x=1+Math.floor(Math.random()*(n-2)),y=1+Math.floor(Math.random()*(n-2));
+    if(g[y*n+x]&&((!g[y*n+x-1]&&!g[y*n+x+1])||(!g[(y-1)*n+x]&&!g[(y+1)*n+x])))g[y*n+x]=0;
+  }
+  const id=new Int32Array(n*n).fill(-1),cells=[];
+  for(let i=0;i<n*n;i++)if(!g[i]){id[i]=cells.length;cells.push(i);}
+  const adj=cells.map(c=>{const a=[];for(const o of [1,-1,n,-n]){const v=id[c+o];if(v>=0)a.push([v,1]);}return a;});
+  return {n,g,id,cells,adj,s:id[n+1],t:id[(n-2)*n+n-2],vis:new Uint8Array(cells.length),path:[]};
+}
+function drawMaze(){
+  const cv=$("cv"),ctx=cv.getContext("2d"),n=M.n,cs=Math.floor(560/n);
+  cv.width=cv.height=cs*n;
+  ctx.fillStyle=css("--wall");ctx.fillRect(0,0,cv.width,cv.height);
+  const floor=css("--panel"),vis=css("--visit"),pc=css("--path");
+  M.cells.forEach((c,i)=>{ctx.fillStyle=M.vis[i]?vis:floor;ctx.fillRect((c%n)*cs,Math.floor(c/n)*cs,cs,cs);});
+  if(M.path.length){
+    ctx.strokeStyle=pc;ctx.lineWidth=Math.max(2,cs*.45);ctx.lineCap=ctx.lineJoin="round";ctx.beginPath();
+    M.path.forEach((u,i)=>{const c=M.cells[u],x=(c%n+.5)*cs,y=(Math.floor(c/n)+.5)*cs;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+    ctx.stroke();
+  }
+  for(const [u,col] of [[M.s,"#2fa36b"],[M.t,"#d9382c"]]){const c=M.cells[u];ctx.fillStyle=col;ctx.beginPath();ctx.arc((c%n+.5)*cs,(Math.floor(c/n)+.5)*cs,cs*.38,0,7);ctx.fill();}
+}
+function newMaze(){
+  cancelAnimationFrame(anim);
+  M=makeMaze(+$("size").value,+$("loops").value);results={};showRes();drawMaze();
+}
+function showRes(){
+  const rows=Object.entries(results);
+  if(!rows.length){$("res").innerHTML="<tr><td>Run an algorithm to see results.</td></tr>";return;}
+  const mx=Math.max(...rows.map(r=>r[1].ms),0.001);
+  $("res").innerHTML="<tr><th>Algorithm</th><th>Time</th><th>Route length</th><th>Work done</th><th>Time bar</th></tr>"+rows.map(([k,r])=>
+    `<tr><td>${k}</td><td>${r.ms.toFixed(2)} ms</td><td>${r.dist} steps</td><td>${r.work.toLocaleString()} ${r.unit}</td><td><div class="bw"><i style="width:${Math.max(3,r.ms/mx*100)}%;background:${k==="Dijkstra"?"var(--accent)":"var(--path)"}"></i></div></td></tr>`).join("");
+}
+function runD(animate){
+  const r=dijkstra(M.adj,M.s,M.t);
+  results["Dijkstra"]={ms:r.ms,dist:r.dist,work:r.work,unit:"cells explored"};
+  showRes();M.vis.fill(0);M.path=[];
+  if(!animate){r.order.forEach(u=>M.vis[u]=1);M.path=r.path;drawMaze();return;}
+  let i=0;const step=Math.max(2,Math.ceil(r.order.length/90));
+  (function f(){for(let k=0;k<step&&i<r.order.length;k++)M.vis[r.order[i++]]=1;
+    if(i>=r.order.length)M.path=r.path;drawMaze();if(i<r.order.length)anim=requestAnimationFrame(f);})();
+}
+function runF(animate){
+  cancelAnimationFrame(anim);
+  const F=floyd(M.adj),p=fwPath(F,M.s,M.t);
+  results["Floyd-Warshall"]={ms:F.ms,dist:p.length-1,work:F.work,unit:"relaxations"};
+  showRes();M.vis.fill(0);M.path=[];
+  if(!animate){M.path=p;drawMaze();return;}
+  let i=1;(function f(){M.path=p.slice(0,i);i+=Math.max(1,Math.ceil(p.length/60));drawMaze();if(i<p.length+Math.ceil(p.length/60))anim=requestAnimationFrame(f);else{M.path=p;drawMaze();}})();
+}
+$("gen").onclick=newMaze;$("size").onchange=newMaze;$("loops").onchange=newMaze;
+$("runD").onclick=()=>{cancelAnimationFrame(anim);runD(true);};
+$("runF").onclick=()=>runF(true);
+$("cmp").onclick=()=>{cancelAnimationFrame(anim);runF(false);runD(false);};
+$("bench").onclick=()=>{
+  const t=$("benchT");t.innerHTML="<tr><td>Running…</td></tr>";
+  setTimeout(()=>{
+    let h="<tr><th>Maze</th><th>Nodes</th><th>Dijkstra</th><th>Floyd-Warshall</th></tr>";
+    for(const n of [11,17,23,31]){
+      const m=makeMaze(n,8),d=dijkstra(m.adj,m.s,m.t),f=floyd(m.adj);
+      h+=`<tr><td>${n} × ${n}</td><td>${m.cells.length}</td><td>${d.ms.toFixed(2)} ms</td><td>${f.ms.toFixed(1)} ms</td></tr>`;
+    }
+    t.innerHTML=h;
+  },30);
+};
+
+/* ---------- weighted graph ---------- */
+let G=null;
+function newGraph(){
+  const n=8,L="ABCDEFGH".split(""),pos=[],w={};
+  for(let i=0;i<n;i++){const a=i/n*Math.PI*2+Math.random()*.3;pos.push([280+215*Math.cos(a)*(.8+Math.random()*.2),200+150*Math.sin(a)*(.8+Math.random()*.2)]);}
+  const edges=[],has=(a,b)=>edges.some(e=>(e[0]===a&&e[1]===b)||(e[0]===b&&e[1]===a));
+  const add=(a,b)=>{if(a!==b&&!has(a,b))edges.push([a,b,2+Math.floor(Math.random()*19)]);};
+  for(let i=0;i<n;i++)add(i,(i+1)%n);
+  for(let k=0;k<6;k++)add(Math.floor(Math.random()*n),Math.floor(Math.random()*n));
+  const adj=L.map(()=>[]);edges.forEach(([a,b,c])=>{adj[a].push([b,c]);adj[b].push([a,c]);});
+  G={n,L,pos,edges,adj,path:[]};
+  for(const id of ["gs","gt"])$(id).innerHTML=L.map((l,i)=>`<option value="${i}">${l}</option>`).join("");
+  $("gt").value=4;$("fwT").innerHTML="";$("gtxt").textContent="Numbers on the edges are distances.";
+  drawGraph();
+}
+function drawGraph(){
+  const ctx=$("gc").getContext("2d"),pc=css("--path"),ink=css("--ink"),line=css("--line"),panel=css("--panel");
+  ctx.clearRect(0,0,560,400);ctx.font="600 13px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+  const onPath=(a,b)=>{for(let i=0;i<G.path.length-1;i++){const p=G.path[i],q=G.path[i+1];if((p===a&&q===b)||(p===b&&q===a))return true;}return false;};
+  for(const [a,b,c] of G.edges){
+    const hot=onPath(a,b),[x1,y1]=G.pos[a],[x2,y2]=G.pos[b];
+    ctx.strokeStyle=hot?pc:line;ctx.lineWidth=hot?5:2;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+    const mx=(x1+x2)/2,my=(y1+y2)/2;ctx.fillStyle=panel;ctx.fillRect(mx-12,my-10,24,20);ctx.fillStyle=hot?pc:ink;ctx.fillText(c,mx,my);
+  }
+  G.pos.forEach(([x,y],i)=>{
+    const on=G.path.includes(i);ctx.fillStyle=on?pc:panel;ctx.strokeStyle=on?pc:ink;ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(x,y,20,0,7);ctx.fill();ctx.stroke();ctx.fillStyle=on?"#fff":ink;ctx.font="700 15px sans-serif";ctx.fillText(G.L[i],x,y+1);ctx.font="600 13px sans-serif";
+  });
+}
+function runGraph(){
+  const s=+$("gs").value,t=+$("gt").value,d=dijkstra(G.adj,s,t),F=floyd(G.adj),fp=fwPath(F,s,t);
+  G.path=d.path;drawGraph();
+  const names=d.path.map(i=>G.L[i]).join(" → ");
+  $("gtxt").textContent=d.dist<INF?`Shortest route: ${names}. Total distance ${d.dist}. Floyd-Warshall agrees: ${F.D[s*F.V+t]}.`:"No route between these nodes.";
+  const pairs=new Set();for(let i=0;i<fp.length-1;i++)pairs.add(fp[i]+"-"+fp[i+1]);
+  let h="<tr><th></th>"+G.L.map(l=>`<th>${l}</th>`).join("")+"</tr>";
+  for(let i=0;i<G.n;i++){h+=`<tr><th>${G.L[i]}</th>`;for(let j=0;j<G.n;j++){const v=F.D[i*G.n+j];h+=`<td class="${i===s&&j===t?"t":pairs.has(i+"-"+j)?"p":""}">${v>=INF?"∞":v}</td>`;}h+="</tr>";}
+  $("fwT").innerHTML=h;
+}
+$("ng").onclick=newGraph;$("gr").onclick=runGraph;
+
+/* ---------- tabs ---------- */
+function tab(m){$("maze").hidden=!m;$("graph").hidden=m;$("tabM").className=m?"on":"";$("tabG").className=m?"":"on";if(m)drawMaze();else drawGraph();}
+$("tabM").onclick=()=>tab(true);$("tabG").onclick=()=>tab(false);
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change",()=>{M&&drawMaze();G&&drawGraph();});
+newMaze();newGraph();
+</script>
+</body>
+</html>
